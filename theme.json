@@ -1,0 +1,17 @@
+{
+ "style": {
+  "brand": "",
+  "bg": "#101418",
+  "text": "#eef1f4",
+  "accent": "#8ab4f8"
+ },
+ "speakers": [
+  "#8ab4f8",
+  "#f6c177",
+  "#9ccfd8",
+  "#ee8fa6",
+  "#c4a7e7",
+  "#a3be8c"
+ ],
+ "about": "Neutral default. People bring their own brand; every color here passes WCAG AA (4.5:1) on the background."
+}
