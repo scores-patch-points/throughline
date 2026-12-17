@@ -37,10 +37,11 @@ export function loadReader() {
 
 export function sentencesOf(words) {
   const out = [];
-  let cur = [];
+  let cur = [], k = 0;
   const flush = () => {
     if (!cur.length) return;
-    out.push({ i: out.length, p: cur[0].p, s: cur[0].s, e: cur[cur.length - 1].e, text: cur.map((w) => w.w).join(" ") });
+    out.push({ i: out.length, p: cur[0].p, s: cur[0].s, e: cur[cur.length - 1].e, text: cur.map((w) => w.w).join(" "), ws: cur, k0: k });
+    k += cur.length;
     cur = [];
   };
   for (const w of words) {
@@ -190,6 +191,15 @@ function distill(s, weight) {
 function askOf(text) {
   const rules = [[/petition/i, "Sign the petition"], [/town hall/i, "Come to the town hall"], [/share (their|your) (story|experience)/i, "Share your story"], [/contact|find me/i, "Get in touch"], [/donate/i, "Donate"], [/sign up/i, "Sign up"], [/get involved|join/i, "Get involved"], [/\.(com|org|net)\b|website|dot com/i, "Go to the website"]];
   return rules.find(([re]) => re.test(text))?.[1] || "";
+}
+
+/** Every sentence of a conversation, parsed in the browser: { i, p, s, e, text, ws (the spoken words), rows (the parse) }. */
+export async function readAll(words, onProgress = () => {}) {
+  await loadReader();
+  const sents = sentencesOf(words), out = [];
+  for (let i = 0; i < sents.length; i++) { out.push(read(sents[i])); if (i % 12 === 0) { onProgress(i / sents.length); await new Promise((r) => setTimeout(r)); } }
+  onProgress(1);
+  return out;
 }
 
 export async function analyze(words, { onProgress = () => {}, density = 1 } = {}) {

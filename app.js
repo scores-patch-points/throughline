@@ -3,6 +3,8 @@ import { draw } from "./render.js";
 import { transcribe } from "./transcribe.js";
 import { drawStage } from "./stage.js";
 import { schedule, sourceCards } from "./timing.js";
+import { readAll } from "./engine.js";
+import { readConversation } from "./reading.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, kids = []) => {
@@ -16,7 +18,7 @@ const DEFAULT_STYLE = { brand: "", bg: "#101418", text: "#eef1f4", accent: "#8ab
   mono: 'ui-monospace, "SF Mono", Menlo, monospace', legend: true, captionScale: 1, conceptScale: 1, split: 0.42, captionSide: "left" };
 
 // cards: what the listener picked or you placed (null until a recording has been read by the listener); research: sources found for it; gfp: background / happening / meaning per sentence
-const P = { words: [], speakers: {}, scenes: [], cards: null, research: [], statements: null, layout: undefined, three: true, aspect: "horizontal", style: { ...DEFAULT_STYLE } };
+const P = { words: [], speakers: {}, scenes: [], cards: null, research: [], statements: null, auto: false, layout: undefined, three: true, aspect: "horizontal", style: { ...DEFAULT_STYLE } };
 let timed = null, sample = false;
 function cardsNow() {
   if (!timed) timed = schedule([...P.cards, ...sourceCards(P.research, { includeUnapproved: !recording })], { words: P.words });
@@ -93,7 +95,14 @@ function ensureSpeakers() {
 let running = 0;
 async function runEngine() {
   const mine = ++running;
-  if (P.cards) { timed = null; renderScenes(); return status(""); }
+  if (P.cards && !P.auto) { timed = null; renderScenes(); return status(""); }
+  if (P.words.length) { // the reading runs here, in the browser: the three zones, from what has been said
+    status("Reading the conversation…");
+    const sents = await readAll(P.words, (x) => mine === running && status(`Reading the conversation… ${Math.round(x * 100)}%`));
+    if (mine !== running) return;
+    P.statements = readConversation(sents); P.auto = true; P.cards = (P.cards ?? []).filter((c) => c.by === "hand"); timed = null;
+    renderScenes(); return status("");
+  }
   status("Reading the conversation…");
   const res = await analyze(P.words, { density: +$("#density").value,
     onProgress: (x) => mine === running && status(`Reading the conversation… ${Math.round(x * 100)}%`) });
@@ -109,7 +118,7 @@ async function runEngine() {
 
 function load(words, read = null) {
   P.words = words;
-  P.cards = read?.cards ?? null; P.research = read?.research ?? []; P.statements = read?.statements ?? null; P.layout = read?.layout; timed = null; sample = !!read;
+  P.cards = read?.cards ?? null; P.research = read?.research ?? []; P.statements = read?.statements ?? null; P.layout = read?.layout; P.auto = false; timed = null; sample = !!read;
   P.speakers = {};
   P.scenes = [];
   ensureSpeakers();
@@ -127,7 +136,8 @@ async function saveCards() {
 }
 function renderCards() {
   const approved = P.research.filter((r) => r.status === "approved").length, waiting = P.research.filter((r) => r.status === "found").length;
-  $("#summary").textContent = `${P.cards.length} cards, ${approved + waiting} sources${waiting ? ` (${waiting} waiting for your OK; they stay out of the export until then)` : ""}.`;
+  const z = P.statements ? `${P.statements.says.length} lines for what’s happening, ${P.statements.means.length} for what it means, ${P.statements.background.length} for background. ` : "";
+  $("#summary").textContent = `${z}${P.cards.length} cards, ${approved + waiting} sources${waiting ? ` (${waiting} waiting for your OK; they stay out of the export until then)` : ""}.`;
   const rows = [...P.cards.map((c) => ({ t: c.t, c })), ...P.research.filter((r) => r.status !== "dismissed").map((r) => ({ t: sourceCards([r], { includeUnapproved: true })[0]?.t ?? 0, r }))].sort((a, b) => a.t - b.t);
   $("#scenes").replaceChildren(...rows.map(({ t, c, r }) => {
     const card = el("div", { className: "card" });
